@@ -14,6 +14,7 @@ from mailroom.delivery import (
     send_one_by_one,
 )
 from mailroom.errors import DataFileError
+from mailroom.guard import check_call
 from mailroom.issue import read_issue
 from mailroom.mail import (
     Sender,
@@ -39,6 +40,7 @@ from mailroom.subscribers import (
 
 PLAN_PATH = "outbox/plan.json"
 SENT_PATH = "outbox/sent.json"
+SUBSCRIBERS_PATH = "data/subscribers.csv"
 
 
 def has_flag(args: list[str], name: str) -> bool:
@@ -89,10 +91,36 @@ def print_results(results: list[SendResult], seconds: float) -> None:
         sys.exit(1)
 
 
+def run_guard() -> None:
+    # Claude Code stops the tool call only on exit 2, so any trouble here must end in 2.
+    try:
+        problems = check_call(sys.stdin.buffer.read())
+    except Exception:
+        problems = ["The guard could not check the tool call, so it is refused."]
+    if len(problems) > 0:
+        try:
+            for problem in problems:
+                print(problem, file=sys.stderr)
+        finally:
+            sys.exit(2)
+
+
+def get_subscribers_path(args: list[str]) -> str:
+    if not has_flag(args, "--subscribers"):
+        return SUBSCRIBERS_PATH
+    path = get_option(args, "--subscribers")
+    if path == "" or path[0:2] == "--":
+        stop("Give a file: --subscribers data/subscribers.csv")
+    return path
+
+
 # The command line. Only this part may read today's date, and only this module prints.
 def main() -> None:
     if len(sys.argv) > 1:
         command = sys.argv[1]
+        if command == "guard":
+            run_guard()
+            return
         run_date = get_option(sys.argv, "--run-date") or date.today().isoformat()
         try:
             check_run_date(run_date)
@@ -103,7 +131,7 @@ def main() -> None:
 
 def run_command(command: str, run_date: str) -> None:
     if command == "subscribers":
-        report = read_subscribers("data/subscribers.csv", run_date)
+        report = read_subscribers(get_subscribers_path(sys.argv), run_date)
         subscribers = report.subscribers
         since_days = get_option(sys.argv, "--since-days")
         if since_days:
@@ -150,7 +178,7 @@ def run_command(command: str, run_date: str) -> None:
         if has_flag(sys.argv, "--at-once"):
             limit = read_at_once(get_option(sys.argv, "--at-once"))
         issue = read_issue(issue_path)
-        report = read_subscribers("data/subscribers.csv", run_date)
+        report = read_subscribers(get_subscribers_path(sys.argv), run_date)
         if len(report.problems) > 0:
             print_problems(report)
             sys.exit(1)
@@ -202,7 +230,7 @@ def run_command(command: str, run_date: str) -> None:
     if command == "report":
         sent = read_sent(SENT_PATH)
         check_run_date(sent.run_date)
-        subscriber_report = read_subscribers("data/subscribers.csv", sent.run_date)
+        subscriber_report = read_subscribers(get_subscribers_path(sys.argv), sent.run_date)
         if len(subscriber_report.problems) > 0:
             print_problems(subscriber_report)
             sys.exit(1)

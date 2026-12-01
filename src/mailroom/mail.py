@@ -47,12 +47,16 @@ def check_server(server: MailServer) -> None:
         raise DataFileError("Refused: sending works only against localhost, not " + server.url + ".")
 
 
+def check_address(address: str) -> None:
+    for domain in ALLOWED_DOMAINS:
+        if address[-len(domain) :] == domain:
+            return
+    raise DataFileError("Refused: " + address + " is not at @example.com or @resend.dev.")
+
+
 def check_recipient(email: PlanEntry) -> None:
     # Guard 2.
-    for domain in ALLOWED_DOMAINS:
-        if email.to[-len(domain) :] == domain:
-            return
-    raise DataFileError("Refused: " + email.to + " is not at @example.com or @resend.dev.")
+    check_address(email.to)
 
 
 def make_post_request(server: MailServer, email: PlanEntry) -> httpx.Request:
