@@ -1,8 +1,9 @@
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr, ValidationError
 
 from mailroom.checks import check_issue
+from mailroom.errors import DataFileError
 from mailroom.issue import Issue, fill_in
 from mailroom.subscribers import Subscriber
 
@@ -11,7 +12,7 @@ UNSUBSCRIBE_URL = "https://gulahmed.example/unsubscribe"
 
 
 class PlanEntry(BaseModel):
-    to: str
+    to: EmailStr
     subject: str
     text: str
 
@@ -26,16 +27,19 @@ def fill_company(text: str) -> str:
     return fill_in(text, "{{unsubscribe_url}}", UNSUBSCRIBE_URL)
 
 
+def make_entry(issue: Issue, to: str, first_name: str) -> PlanEntry:
+    subject = fill_in(issue.subject or "", "{{first_name}}", first_name)
+    text = issue.personalize(first_name).strip()
+    try:
+        return PlanEntry(to=to, subject=fill_company(subject), text=fill_company(text))
+    except ValidationError:
+        raise DataFileError(to + " is not one valid email address.")
+
+
 def make_plan(issue: Issue, subscribers: list[Subscriber], run_date: str) -> Plan:
     entries: list[PlanEntry] = []
     for subscriber in subscribers:
-        subject = fill_in(issue.subject or "", "{{first_name}}", subscriber.first_name)
-        text = issue.personalize(subscriber.first_name).strip()
-        entries.append(
-            PlanEntry(
-                to=subscriber.email, subject=fill_company(subject), text=fill_company(text)
-            )
-        )
+        entries.append(make_entry(issue, subscriber.email, subscriber.first_name))
     return Plan(run_date=run_date, entries=entries)
 
 

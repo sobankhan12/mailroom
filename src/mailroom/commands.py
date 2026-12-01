@@ -1,10 +1,12 @@
+import os
 import sys
 from datetime import date
 
 from mailroom.checks import check_issue
 from mailroom.errors import DataFileError
 from mailroom.issue import read_issue
-from mailroom.plan import write_plan
+from mailroom.mail import make_get_request, make_post_request, read_id, read_server, read_status, send_request
+from mailroom.plan import make_entry, write_plan
 from mailroom.subscribers import (
     SubscriberReport,
     check_run_date,
@@ -122,3 +124,23 @@ def run_command(command: str, run_date: str) -> None:
                 print("  " + problem)
             sys.exit(1)
         print("wrote " + PLAN_PATH + ": " + str(len(report.subscribers)) + " entries")
+
+    if command == "send-one":
+        issue_path = get_file(sys.argv, command)
+        to = get_option(sys.argv, "--to")
+        if to == "":
+            stop("Give a recipient: mailroom send-one <issue> --to delivered@resend.dev")
+        issue = read_issue(issue_path)
+        problems = check_issue(issue)
+        if len(problems) > 0:
+            print(issue_path + ": " + str(len(problems)) + " problem(s), nothing sent")
+            for problem in problems:
+                print("  " + problem)
+            sys.exit(1)
+        server = read_server(dict(os.environ))
+        email = make_entry(issue, to, "there")  # a practice address has no first name
+        response = send_request(make_post_request(server, email))
+        print("status code:", response.status_code)
+        email_id = read_id(response)
+        print("id:", email_id)
+        print("status:", read_status(send_request(make_get_request(server, email_id))))
