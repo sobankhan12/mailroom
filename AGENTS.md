@@ -12,6 +12,7 @@ It reads the subscribers, checks an issue, and sends it to a practice mail serve
 - Every change goes on a branch and arrives as a pull request.
 - A pull request shows its evidence.
 - The checks must pass before a merge.
+- Undo a bad merge with a revert pull request, then add the test that would have caught it.
 - Before calling a step done, run it with uv and show me the real output.
 - Behaviors first. I give the expected answers, you write them as pytest tests (one test per behavior, run with `uv run pytest`), show them failing, then write the code.
 - I decide the test cases and their answers. Never change an expected answer to make a test pass.

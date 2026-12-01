@@ -2,7 +2,7 @@ from pathlib import Path
 
 from mailroom.errors import DataFileError
 
-LINK_START = "](https://"  # where [Button text] meets (https://...)
+LINK_START = "]("  # where [Button text] meets (the address)
 
 
 def find_links(text: str) -> list[str]:

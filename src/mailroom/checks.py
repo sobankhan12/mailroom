@@ -70,12 +70,19 @@ def check_greeting(issue: Issue) -> list[str]:
     return []
 
 
+HTTPS = "https://"
+
+
 def check_link(issue: Issue) -> list[str]:
     if len(issue.links) == 0:
         return ["missing"]
+    problems: list[str] = []
     if len(issue.links) > 1:
-        return ["too many"]
-    return []
+        problems.append("too many")
+    for link in issue.links:
+        if link[0 : len(HTTPS)] != HTTPS:
+            problems.append("not https: " + link)
+    return problems
 
 
 REASON_START = "You're getting this because"
