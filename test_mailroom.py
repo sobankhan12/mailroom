@@ -283,3 +283,41 @@ def test_wrong_columns_stops_everything() -> None:
 def test_impossible_run_date_stops_everything() -> None:
     with pytest.raises(DataFileError):
         check_run_date("2026-13-45")
+
+
+SUBJECT = "Charm of Winter 2026 opens Monday"
+REPEATS = ["repeats the subject"]
+
+
+def check_preview_of(preview: str) -> list[str]:
+    return check_preview(Issue("Subject: " + SUBJECT + "\nPreview: " + preview))
+
+
+def test_preview_the_same_as_the_subject_repeats_it() -> None:
+    assert check_preview_of("Charm of Winter 2026 opens Monday") == REPEATS
+
+
+def test_preview_that_contains_the_whole_subject_repeats_it() -> None:
+    assert check_preview_of("Charm of Winter 2026 opens Monday. Shop first.") == REPEATS
+
+
+def test_capitals_spaces_and_punctuation_do_not_hide_a_repeat() -> None:
+    assert check_preview_of("CHARM of  winter 2026 opens Monday!") == REPEATS
+
+
+def test_preview_that_shares_some_words_does_not_repeat_the_subject() -> None:
+    assert check_preview_of("Shop Charm of Winter first on Monday.") == []
+
+
+def test_part_of_a_word_does_not_repeat_the_subject() -> None:
+    # "Hi" is inside "This", but it is not the word "Hi"
+    assert check_preview(Issue("Subject: Hi\nPreview: This winter, shop first.")) == []
+
+
+def test_an_empty_or_missing_subject_is_not_repeated() -> None:
+    assert check_preview(Issue("Subject: \nPreview: Shop first.")) == []
+    assert check_preview(Issue("Preview: Shop first.")) == []
+
+
+def test_a_long_preview_that_repeats_shows_both_problems() -> None:
+    assert check_preview_of(SUBJECT + " " + PREVIEW_90) == ["too long", "repeats the subject"]

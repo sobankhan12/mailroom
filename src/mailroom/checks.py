@@ -16,14 +16,41 @@ def check_subject(issue: Issue) -> list[str]:
 PREVIEW_LIMIT = 90
 
 
+def words_of(text: str) -> list[str]:
+    # Capitals, spaces and punctuation around a word do not count.
+    words: list[str] = []
+    for word in text.lower().split():
+        clean = word.strip(".,:;!?…\"'()-")
+        if clean != "":
+            words.append(clean)
+    return words
+
+
+def repeats_subject(subject: str, preview: str) -> bool:
+    # True when the subject's words appear in the preview, all of them, in a row.
+    subject_words = words_of(subject)
+    preview_words = words_of(preview)
+    if len(subject_words) == 0:
+        return False
+    i = 0
+    while i <= len(preview_words) - len(subject_words):
+        if preview_words[i : i + len(subject_words)] == subject_words:
+            return True
+        i += 1
+    return False
+
+
 def check_preview(issue: Issue) -> list[str]:
     if issue.preview is None:
         return ["missing"]
     if issue.preview == "":
         return ["empty"]
+    problems: list[str] = []
     if len(issue.preview) > PREVIEW_LIMIT:
-        return ["too long"]
-    return []
+        problems.append("too long")
+    if issue.subject is not None and repeats_subject(issue.subject, issue.preview):
+        problems.append("repeats the subject")
+    return problems
 
 
 def count_text(text: str, piece: str) -> int:
