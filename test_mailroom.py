@@ -18,7 +18,7 @@ from mailroom.subscribers import (
     next_send,
     read_subscribers,
 )
-from mailroom.issue import Issue, read_issue
+from mailroom.issue import Issue, fill_in, read_issue
 
 SUBSCRIBERS = read_subscribers("data/subscribers.csv", "2026-11-20").subscribers
 
@@ -321,3 +321,46 @@ def test_an_empty_or_missing_subject_is_not_repeated() -> None:
 
 def test_a_long_preview_that_repeats_shows_both_problems() -> None:
     assert check_preview_of(SUBJECT + " " + PREVIEW_90) == ["too long", "repeats the subject"]
+
+
+HTTP_LINK = "[Shop suits](http://gulahmed.example/suits)"
+HTTPS_LINK = "[Shop shawls](https://gulahmed.example/shawls)"
+
+
+def link_problems(body: str) -> list[str]:
+    return check_link(Issue("Hi {{first_name}},\n\n" + body + "\n\nStay warm,"))
+
+
+def test_two_links_one_of_them_http_is_two_problems() -> None:
+    assert len(link_problems(HTTPS_LINK + "\n" + HTTP_LINK)) == 2
+
+
+def test_one_http_link_is_one_problem() -> None:
+    assert len(link_problems(HTTP_LINK)) == 1
+
+
+def test_an_http_link_says_it_is_not_https() -> None:
+    assert link_problems(HTTP_LINK) == ["not https: http://gulahmed.example/suits"]
+
+
+def test_every_http_link_is_a_problem_of_its_own() -> None:
+    # two links, so also "too many"
+    assert len(link_problems(HTTP_LINK + "\n" + HTTP_LINK)) == 3
+
+
+def test_any_link_that_is_not_https_is_a_problem() -> None:
+    assert len(link_problems("[Shop](ftp://gulahmed.example/suits)")) == 1
+    assert len(link_problems("[Shop](www.gulahmed.example)")) == 1
+
+
+def test_one_https_link_still_has_no_problems() -> None:
+    assert link_problems(HTTPS_LINK) == []
+
+
+def test_issue_01_with_an_http_link_fails_the_check() -> None:
+    issue = read_issue("issues/issue-01.md")
+    text = "Subject: " + str(issue.subject) + "\nPreview: " + str(issue.preview) + "\n" + issue.body
+    http_text = fill_in(text, "](https://", "](http://")
+    assert check_issue(Issue(http_text)) == [
+        "link: not https: http://gulahmed.example/charm-of-winter-2026"
+    ]
