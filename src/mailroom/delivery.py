@@ -1,6 +1,7 @@
 import asyncio
 import time
 from dataclasses import dataclass
+from datetime import date
 
 import httpx
 
@@ -53,6 +54,7 @@ def read_at_once(text: str) -> int:
 
 def make_requests(server: MailServer, plan: Plan) -> list[httpx.Request]:
     # Every request passes the guards before the first email is sent.
+    log_start(plan)
     requests: list[httpx.Request] = []
     for entry in plan.entries:
         requests.append(make_post_request(server, entry))
@@ -117,3 +119,7 @@ async def send_at_once(
         start += limit
     await sender.close()
     return results
+
+
+def log_start(plan):
+    print("sending", len(plan.entries), "emails on", date.today())
