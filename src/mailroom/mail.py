@@ -20,6 +20,10 @@ class SendReply(BaseModel):
     id: str
 
 
+class ErrorReply(BaseModel):
+    message: str
+
+
 class StatusReply(BaseModel):
     status: str
 
@@ -70,24 +74,60 @@ def make_get_request(server: MailServer, email_id: str) -> httpx.Request:
     )
 
 
-def send_request(request: httpx.Request) -> httpx.Response:
-    try:
+class Sender:
+    def send(self, request: httpx.Request) -> httpx.Response:
         # trust_env=False: never go through a proxy, so the request stays on this computer.
         with httpx.Client(trust_env=False) as client:
             return client.send(request)
+
+
+def ask(sender: Sender, request: httpx.Request) -> httpx.Response:
+    # Asks once. A 4xx is an answer, and asking again would get the same one.
+    try:
+        return sender.send(request)
+    except (httpx.ConnectError, httpx.ConnectTimeout):
+        raise DataFileError(
+            "The practice server is not running at " + str(request.url)
+            + ". Start it with: npx emulate start --service resend"
+        )
     except httpx.RequestError:
-        raise DataFileError("No answer from " + str(request.url) + ": is the practice server running?")
+        raise DataFileError(
+            "The answer to " + request.method + " " + str(request.url) + " was lost."
+            + " A sent email may have been accepted: check before sending it again."
+        )
+
+
+def server_message(response: httpx.Response) -> str:
+    try:
+        return ErrorReply.model_validate_json(response.content).message
+    except ValidationError:
+        return response.text
+
+
+def unexpected(response: httpx.Response) -> DataFileError:
+    return DataFileError(
+        "The server gave an unexpected answer, "
+        + str(response.status_code) + ": " + server_message(response)
+    )
 
 
 def read_id(response: httpx.Response) -> str:
+    if response.status_code == 422:
+        raise DataFileError("The server refused the email: " + server_message(response))
+    if response.status_code != 200:
+        raise unexpected(response)
     try:
         return SendReply.model_validate_json(response.content).id
     except ValidationError:
-        raise DataFileError("The server did not accept the email: " + response.text)
+        raise unexpected(response)
 
 
-def read_status(response: httpx.Response) -> str:
+def read_status(response: httpx.Response, email_id: str) -> str:
+    if response.status_code == 404:
+        raise DataFileError("The id " + email_id + " is unknown to the server.")
+    if response.status_code != 200:
+        raise unexpected(response)
     try:
         return StatusReply.model_validate_json(response.content).status
     except ValidationError:
-        raise DataFileError("The server did not give the email's status: " + response.text)
+        raise unexpected(response)

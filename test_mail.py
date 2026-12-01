@@ -7,6 +7,8 @@ from mailroom.errors import DataFileError
 from mailroom.issue import read_issue
 from mailroom.mail import (
     MailServer,
+    Sender,
+    ask,
     make_get_request,
     make_post_request,
     read_id,
@@ -99,4 +101,74 @@ def test_reply_without_an_id_is_one_plain_sentence() -> None:
 
 
 def test_status_is_read_from_the_email() -> None:
-    assert read_status(httpx.Response(200, json={"id": "abc", "status": "delivered"})) == "delivered"
+    assert read_status(httpx.Response(200, json={"id": "abc", "status": "delivered"}), "abc") == "delivered"
+
+
+class FakeSender(Sender):
+    # Stands in for the server: gives one answer, and counts how often it is asked.
+    def __init__(self, response: httpx.Response) -> None:
+        self.response = response
+        self.count = 0
+
+    def send(self, request: httpx.Request) -> httpx.Response:
+        self.count += 1
+        return self.response
+
+
+class NoConnectionSender(Sender):
+    def send(self, request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused")
+
+
+class BrokenConnectionSender(Sender):
+    def send(self, request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("too slow")
+
+
+NO_SUBJECT = httpx.Response(
+    422, json={"statusCode": 422, "message": "Missing required field: subject"}
+)
+UNKNOWN_ID = httpx.Response(404, json={"statusCode": 404, "message": "Email not found"})
+
+
+def test_422_shows_the_servers_message() -> None:
+    with pytest.raises(DataFileError, match="Missing required field: subject"):
+        read_id(NO_SUBJECT)
+
+
+def test_422_is_never_retried() -> None:
+    sender = FakeSender(NO_SUBJECT)
+    ask(sender, make_post_request(LOCAL, email_to("delivered@resend.dev")))
+    assert sender.count == 1
+
+
+def test_404_says_the_id_is_unknown() -> None:
+    with pytest.raises(DataFileError, match="id does-not-exist is unknown"):
+        read_status(UNKNOWN_ID, "does-not-exist")
+
+
+def test_404_is_never_retried() -> None:
+    sender = FakeSender(UNKNOWN_ID)
+    ask(sender, make_get_request(LOCAL, "does-not-exist"))
+    assert sender.count == 1
+
+
+def test_no_connection_says_the_practice_server_is_not_running() -> None:
+    with pytest.raises(DataFileError, match="practice server is not running"):
+        ask(NoConnectionSender(), make_get_request(LOCAL, "abc"))
+
+
+def test_no_connection_says_how_to_start_the_server() -> None:
+    with pytest.raises(DataFileError, match="npx emulate start --service resend"):
+        ask(NoConnectionSender(), make_get_request(LOCAL, "abc"))
+
+
+def test_a_lost_answer_does_not_say_the_server_is_not_running() -> None:
+    # The server may have accepted the email before the connection broke.
+    with pytest.raises(DataFileError, match="may have been accepted"):
+        ask(BrokenConnectionSender(), make_post_request(LOCAL, email_to("a@example.com")))
+
+
+def test_any_other_status_is_shown_as_unexpected() -> None:
+    with pytest.raises(DataFileError, match="500"):
+        read_id(httpx.Response(500, text="oops"))

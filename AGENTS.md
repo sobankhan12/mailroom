@@ -19,6 +19,7 @@ It reads the subscribers, checks an issue, and sends it to a practice mail serve
 - Pass `Subscriber` and `Issue` objects around, never raw rows or raw text.
 - Data from outside goes through the model before any code uses it.
 - The key and the address come from the environment (`RESEND_API_KEY`, `RESEND_API_URL`). Sending works only against localhost.
+- Handle each status on purpose. Never retry a 4xx.
 - Report every problem with its row. No traceback for a user's mistake.
 - Exit codes: 0 all good, 1 bad data was reported, 2 a mistake stopped everything (no file, wrong columns, bad run date), shown as one plain sentence.
 - Every function has type hints, and pyright must be clean (`uv run pyright` shows 0 errors). When pyright complains, fix the call, not the hint.
