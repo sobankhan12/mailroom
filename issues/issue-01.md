@@ -1,4 +1,4 @@
-Subject: Charm of Winter 2026 opens Monday
+Subject: Your first Steep Club box ships Monday, and it is lovely
 Preview: Warm shawls, wraps and winter suits. Waitlist members shop first.
 
 Hi {{first_name}},
