@@ -9,12 +9,13 @@ It reads the subscribers, checks an issue, and sends it to a practice mail serve
 - Use uv for everything: `uv run`, `uv add`, `uv sync`. Never use pip or a bare `python` command.
 - Never use a real person's email address. Use @example.com, and @resend.dev for practice sends.
 - Commit and push after every step.
+- Every change goes on a branch and arrives as a pull request.
 - Before calling a step done, run it with uv and show me the real output.
 - Behaviors first. I give the expected answers, you write them as pytest tests (one test per behavior, run with `uv run pytest`), show them failing, then write the code.
 - I decide the test cases and their answers. Never change an expected answer to make a test pass.
 - Never read today's date inside the logic. Pass the run date in. Only the command line may read today's date.
 - When something breaks, show me the full error before changing anything.
-- Mailroom is a package under `src/mailroom`. One module per job: `subscribers` (subscribers and dates), `issue`, `checks`, `plan`, `mail`, `mail_resend` (the same send with the official package), `delivery`, `retry`, `errors`, `commands`. Run it with `uv run mailroom`.
+- Mailroom is a package under `src/mailroom`. One module per job: `subscribers` (subscribers and dates), `issue`, `checks`, `plan`, `mail`, `mail_resend` (the same send with the official package), `delivery`, `retry`, `sent`, `errors`, `commands`. Run it with `uv run mailroom`.
 - Only the `commands` module prints.
 - Pass `Subscriber` and `Issue` objects around, never raw rows or raw text.
 - Data from outside goes through the model before any code uses it.

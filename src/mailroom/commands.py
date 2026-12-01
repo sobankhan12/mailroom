@@ -25,6 +25,7 @@ from mailroom.mail import (
     read_status,
 )
 from mailroom.plan import make_entry, make_plan, write_plan
+from mailroom.sent import make_report, read_sent, write_sent
 from mailroom.subscribers import (
     SubscriberReport,
     check_run_date,
@@ -37,6 +38,7 @@ from mailroom.subscribers import (
 
 
 PLAN_PATH = "outbox/plan.json"
+SENT_PATH = "outbox/sent.json"
 
 
 def has_flag(args: list[str], name: str) -> bool:
@@ -171,7 +173,9 @@ def run_command(command: str, run_date: str) -> None:
             results = asyncio.run(send_at_once(AsyncSender(), server, plan, latency, limit))
         else:
             results = send_one_by_one(Sender(), server, plan, latency)
-        print_results(results, time.perf_counter() - started)
+        seconds = time.perf_counter() - started
+        write_sent(results, issue.name, run_date, SENT_PATH)
+        print_results(results, seconds)
 
     if command == "send-one":
         issue_path = get_file(sys.argv, command)
@@ -194,3 +198,22 @@ def run_command(command: str, run_date: str) -> None:
         print("id:", email_id)
         answer = ask(sender, make_get_request(server, email_id))
         print("status:", read_status(answer, email_id))
+
+    if command == "report":
+        sent = read_sent(SENT_PATH)
+        check_run_date(sent.run_date)
+        subscriber_report = read_subscribers("data/subscribers.csv", sent.run_date)
+        if len(subscriber_report.problems) > 0:
+            print_problems(subscriber_report)
+            sys.exit(1)
+        result = make_report(sent, subscriber_report.subscribers)
+        print(sent.issue + ", run date " + sent.run_date)
+        for group in result.groups:
+            print("  " + group + ":", result.groups[group])
+        if len(result.failures) == 0:
+            print("no failures")
+        else:
+            print(str(len(result.failures)) + " failure(s):")
+            for failure in result.failures:
+                print("  " + failure.to + ": " + str(failure.problem))
+            sys.exit(1)
