@@ -5,7 +5,7 @@ from mailroom.issue import Issue, read_issue
 from mailroom.plan import make_plan, write_plan
 from mailroom.subscribers import read_subscribers
 
-SUBSCRIBERS = read_subscribers("data/subscribers.csv", "2026-12-07").subscribers
+SUBSCRIBER = read_subscribers("data/subscribers.csv", "2026-12-07").subscribers
 
 
 PLAN = make_plan(read_issue("issues/issue-01.md"), SUBSCRIBERS, "2026-12-07")
