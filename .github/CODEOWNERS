@@ -1,0 +1,8 @@
+# The sending code, and the files that guard it, need approval from a code owner.
+/src/mailroom/mail.py         @my-classmate
+/src/mailroom/mail_resend.py  @my-classmate
+/src/mailroom/delivery.py     @my-classmate
+/src/mailroom/retry.py        @my-classmate
+/src/mailroom/plan.py         @my-classmate
+/src/mailroom/commands.py     @my-classmate
+/.github/                     @my-classmate
