@@ -75,26 +75,32 @@ def make_get_request(server: MailServer, email_id: str) -> httpx.Request:
 
 
 class Sender:
-    def send(self, request: httpx.Request) -> httpx.Response:
+    def __init__(self) -> None:
         # trust_env=False: never go through a proxy, so the request stays on this computer.
-        with httpx.Client(trust_env=False) as client:
-            return client.send(request)
+        self.client = httpx.Client(trust_env=False)
+
+    def send(self, request: httpx.Request) -> httpx.Response:
+        return self.client.send(request)
+
+
+def explain(error: httpx.RequestError, request: httpx.Request) -> DataFileError:
+    if isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout)):
+        return DataFileError(
+            "The practice server is not running at " + str(request.url)
+            + ". Start it with: npx emulate start --service resend"
+        )
+    return DataFileError(
+        "The answer to " + request.method + " " + str(request.url) + " was lost."
+        + " A sent email may have been accepted: check before sending it again."
+    )
 
 
 def ask(sender: Sender, request: httpx.Request) -> httpx.Response:
     # Asks once. A 4xx is an answer, and asking again would get the same one.
     try:
         return sender.send(request)
-    except (httpx.ConnectError, httpx.ConnectTimeout):
-        raise DataFileError(
-            "The practice server is not running at " + str(request.url)
-            + ". Start it with: npx emulate start --service resend"
-        )
-    except httpx.RequestError:
-        raise DataFileError(
-            "The answer to " + request.method + " " + str(request.url) + " was lost."
-            + " A sent email may have been accepted: check before sending it again."
-        )
+    except httpx.RequestError as error:
+        raise explain(error, request)
 
 
 def server_message(response: httpx.Response) -> str:

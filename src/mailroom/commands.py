@@ -1,8 +1,18 @@
+import asyncio
 import os
 import sys
+import time
 from datetime import date
 
 from mailroom.checks import check_issue
+from mailroom.delivery import (
+    AsyncSender,
+    SendResult,
+    read_at_once,
+    read_latency,
+    send_at_once,
+    send_one_by_one,
+)
 from mailroom.errors import DataFileError
 from mailroom.issue import read_issue
 from mailroom.mail import (
@@ -14,7 +24,7 @@ from mailroom.mail import (
     read_server,
     read_status,
 )
-from mailroom.plan import make_entry, write_plan
+from mailroom.plan import make_entry, make_plan, write_plan
 from mailroom.subscribers import (
     SubscriberReport,
     check_run_date,
@@ -62,6 +72,19 @@ def print_problems(report: SubscriberReport) -> None:
     print(str(len(report.problems)) + " problem(s):")
     for problem in report.problems:
         print("  row " + str(problem.row) + ", " + problem.field + ": " + problem.message)
+
+
+def print_results(results: list[SendResult], seconds: float) -> None:
+    sent = 0
+    for result in results:
+        if result.problem is None:
+            sent += 1
+            print(result.to + ": " + str(result.id))
+        else:
+            print(result.to + ": " + result.problem)
+    print("sent", sent, "of", len(results), "in", round(seconds, 1), "seconds")
+    if sent < len(results):
+        sys.exit(1)
 
 
 # The command line. Only this part may read today's date, and only this module prints.
@@ -118,20 +141,37 @@ def run_command(command: str, run_date: str) -> None:
 
     if command == "send":
         issue_path = get_file(sys.argv, command)
-        if not has_flag(sys.argv, "--dry-run"):
-            stop("Only a dry run works for now: add --dry-run.")
+        latency = 0.0
+        if has_flag(sys.argv, "--latency"):
+            latency = read_latency(get_option(sys.argv, "--latency"))
+        limit = 1
+        if has_flag(sys.argv, "--at-once"):
+            limit = read_at_once(get_option(sys.argv, "--at-once"))
         issue = read_issue(issue_path)
         report = read_subscribers("data/subscribers.csv", run_date)
         if len(report.problems) > 0:
             print_problems(report)
             sys.exit(1)
-        problems = write_plan(issue, report.subscribers, run_date, PLAN_PATH)
+        if has_flag(sys.argv, "--dry-run"):
+            problems = write_plan(issue, report.subscribers, run_date, PLAN_PATH)
+        else:
+            problems = check_issue(issue)
         if len(problems) > 0:
-            print(issue_path + ": " + str(len(problems)) + " problem(s), no plan written")
+            print(issue_path + ": " + str(len(problems)) + " problem(s), no plan written, nothing sent")
             for problem in problems:
                 print("  " + problem)
             sys.exit(1)
-        print("wrote " + PLAN_PATH + ": " + str(len(report.subscribers)) + " entries")
+        if has_flag(sys.argv, "--dry-run"):
+            print("wrote " + PLAN_PATH + ": " + str(len(report.subscribers)) + " entries")
+            return
+        plan = make_plan(issue, report.subscribers, run_date)
+        server = read_server(dict(os.environ))
+        started = time.perf_counter()
+        if has_flag(sys.argv, "--at-once"):
+            results = asyncio.run(send_at_once(AsyncSender(), server, plan, latency, limit))
+        else:
+            results = send_one_by_one(Sender(), server, plan, latency)
+        print_results(results, time.perf_counter() - started)
 
     if command == "send-one":
         issue_path = get_file(sys.argv, command)
