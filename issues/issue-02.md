@@ -7,7 +7,7 @@ You joined our waitlist because you love winter in colour. On Monday, Charm of W
 
 As a waitlist member, you shop the collection a day before everyone else, with free delivery on your first order. Pick a piece for yourself or a gift for someone you love.
 
-[Shop Charm of Winter](http://gulahmed.example/charm-of-winter-2026)
+[Shop Charm of Winter](https://gulahmed.example/summer-lawn-2026)
 
 Stay warm,
 The Gul Ahmed team
