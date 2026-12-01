@@ -4,6 +4,7 @@ from datetime import date
 from mailroom.checks import check_issue
 from mailroom.errors import DataFileError
 from mailroom.issue import read_issue
+from mailroom.plan import write_plan
 from mailroom.subscribers import (
     SubscriberReport,
     check_run_date,
@@ -13,6 +14,16 @@ from mailroom.subscribers import (
     next_send,
     read_subscribers,
 )
+
+
+PLAN_PATH = "outbox/plan.json"
+
+
+def has_flag(args: list[str], name: str) -> bool:
+    for arg in args:
+        if arg == name:
+            return True
+    return False
 
 
 def get_option(args: list[str], name: str) -> str:
@@ -94,3 +105,20 @@ def run_command(command: str, run_date: str) -> None:
         if len(report.problems) > 0:
             print_problems(report)
             sys.exit(1)
+
+    if command == "send":
+        issue_path = get_file(sys.argv, command)
+        if not has_flag(sys.argv, "--dry-run"):
+            stop("Only a dry run works for now: add --dry-run.")
+        issue = read_issue(issue_path)
+        report = read_subscribers("data/subscribers.csv", run_date)
+        if len(report.problems) > 0:
+            print_problems(report)
+            sys.exit(1)
+        problems = write_plan(issue, report.subscribers, run_date, PLAN_PATH)
+        if len(problems) > 0:
+            print(issue_path + ": " + str(len(problems)) + " problem(s), no plan written")
+            for problem in problems:
+                print("  " + problem)
+            sys.exit(1)
+        print("wrote " + PLAN_PATH + ": " + str(len(report.subscribers)) + " entries")
