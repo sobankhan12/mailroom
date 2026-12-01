@@ -1,3 +1,5 @@
+import pytest
+
 from mailroom.checks import (
     check_footer,
     check_greeting,
@@ -9,6 +11,7 @@ from mailroom.checks import (
 )
 from mailroom.subscribers import (
     DataFileError,
+    check_run_date,
     count_by_group,
     count_joined_since,
     count_subscribers,
@@ -275,3 +278,8 @@ def test_wrong_columns_stops_everything() -> None:
     except DataFileError:
         return
     raise AssertionError("expected DataFileError")
+
+
+def test_impossible_run_date_stops_everything() -> None:
+    with pytest.raises(DataFileError):
+        check_run_date("2026-13-45")

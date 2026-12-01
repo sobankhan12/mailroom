@@ -6,6 +6,7 @@ from mailroom.errors import DataFileError
 from mailroom.issue import read_issue
 from mailroom.subscribers import (
     SubscriberReport,
+    check_run_date,
     count_by_group,
     count_joined_since,
     count_subscribers,
@@ -48,6 +49,7 @@ def main() -> None:
         command = sys.argv[1]
         run_date = get_option(sys.argv, "--run-date") or date.today().isoformat()
         try:
+            check_run_date(run_date)
             run_command(command, run_date)
         except DataFileError as error:
             stop(str(error))

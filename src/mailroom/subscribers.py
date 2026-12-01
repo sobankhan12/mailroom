@@ -129,3 +129,10 @@ def next_send(run_date: str) -> str:
     while day.weekday() != 0:  # then walk forward to Monday (0)
         day = day + timedelta(days=1)
     return day.isoformat()
+
+
+def check_run_date(run_date: str) -> None:
+    try:
+        date.fromisoformat(run_date)
+    except ValueError:
+        raise DataFileError(run_date + " is not a real date: write it like 2026-12-07.")
