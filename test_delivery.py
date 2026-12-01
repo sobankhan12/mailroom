@@ -102,7 +102,7 @@ def test_each_email_is_sent_once() -> None:
 def bad_second() -> Plan:
     entries: list[PlanEntry] = []
     for to in ["a@example.com", "bad@example.com", "c@example.com"]:
-        entries.append(PlanEntry(to=to, subject="Hi", text="Hi"))
+        entries.append(PlanEntry(to=to, subject="Hi", text="Hi", key="issue-01/" + to))
     return Plan(run_date="2026-12-07", entries=entries)
 
 

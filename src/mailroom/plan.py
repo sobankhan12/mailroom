@@ -15,6 +15,7 @@ class PlanEntry(BaseModel):
     to: EmailStr
     subject: str
     text: str
+    key: str
 
 
 class Plan(BaseModel):
@@ -27,13 +28,27 @@ def fill_company(text: str) -> str:
     return fill_in(text, "{{unsubscribe_url}}", UNSUBSCRIBE_URL)
 
 
+def make_key(issue_name: str, to: str) -> str:
+    # The same issue to the same person always has the same key, so it is sent only once.
+    key = issue_name + "/" + to
+    if issue_name == "" or len(key) > 256 or not key.isascii():
+        raise DataFileError(
+            "Cannot make a key from " + key + ": rename the issue file with plain letters, 100 at most."
+        )
+    return key
+
+
 def make_entry(issue: Issue, to: str, first_name: str) -> PlanEntry:
     subject = fill_in(issue.subject or "", "{{first_name}}", first_name)
     text = issue.personalize(first_name).strip()
     try:
-        return PlanEntry(to=to, subject=fill_company(subject), text=fill_company(text))
+        entry = PlanEntry(
+            to=to, subject=fill_company(subject), text=fill_company(text), key=""
+        )
     except ValidationError:
         raise DataFileError(to + " is not one valid email address.")
+    entry.key = make_key(issue.name, entry.to)
+    return entry
 
 
 def make_plan(issue: Issue, subscribers: list[Subscriber], run_date: str) -> Plan:

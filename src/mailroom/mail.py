@@ -1,3 +1,4 @@
+import time
 from dataclasses import dataclass
 
 import httpx
@@ -5,6 +6,7 @@ from pydantic import BaseModel, ValidationError
 
 from mailroom.errors import DataFileError
 from mailroom.plan import PlanEntry
+from mailroom.retry import may_connect_later, may_succeed_later, WAITS
 
 SENDER = "onboarding@resend.dev"
 ALLOWED_DOMAINS = ["@example.com", "@resend.dev"]
@@ -60,7 +62,7 @@ def make_post_request(server: MailServer, email: PlanEntry) -> httpx.Request:
     return httpx.Request(
         "POST",
         server.url.rstrip("/") + "/emails",
-        headers={"Authorization": "Bearer " + server.key},
+        headers={"Authorization": "Bearer " + server.key, "Idempotency-Key": email.key},
         json={"from": SENDER, "to": email.to, "subject": email.subject, "text": email.text},
     )
 
@@ -82,6 +84,9 @@ class Sender:
     def send(self, request: httpx.Request) -> httpx.Response:
         return self.client.send(request)
 
+    def wait(self, seconds: float) -> None:
+        time.sleep(seconds)
+
 
 def explain(error: httpx.RequestError, request: httpx.Request) -> DataFileError:
     if isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout)):
@@ -95,8 +100,19 @@ def explain(error: httpx.RequestError, request: httpx.Request) -> DataFileError:
     )
 
 
+
+
 def ask(sender: Sender, request: httpx.Request) -> httpx.Response:
-    # Asks once. A 4xx is an answer, and asking again would get the same one.
+    # At most 3 tries, and only when a later try can succeed.
+    for wait in WAITS:
+        try:
+            response = sender.send(request)
+            if not may_succeed_later(response):
+                return response
+        except httpx.RequestError as error:
+            if not may_connect_later(error):
+                raise explain(error, request)
+        sender.wait(wait)
     try:
         return sender.send(request)
     except httpx.RequestError as error:
@@ -118,6 +134,8 @@ def unexpected(response: httpx.Response) -> DataFileError:
 
 
 def read_id(response: httpx.Response) -> str:
+    if response.status_code == 409:
+        raise DataFileError("The key was already used for a different email: " + server_message(response))
     if response.status_code == 422:
         raise DataFileError("The server refused the email: " + server_message(response))
     if response.status_code != 200:

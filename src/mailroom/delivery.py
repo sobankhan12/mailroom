@@ -7,6 +7,7 @@ import httpx
 from mailroom.errors import DataFileError
 from mailroom.mail import MailServer, Sender, ask, explain, make_post_request, read_id
 from mailroom.plan import Plan
+from mailroom.retry import may_connect_later, may_succeed_later, WAITS
 
 
 @dataclass
@@ -22,6 +23,9 @@ class AsyncSender:
 
     async def send(self, request: httpx.Request) -> httpx.Response:
         return await self.client.send(request)
+
+    async def wait(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
 
     async def close(self) -> None:
         await self.client.aclose()
@@ -70,15 +74,29 @@ def send_one_by_one(
     return results
 
 
+async def ask_async(sender: AsyncSender, request: httpx.Request) -> httpx.Response:
+    # The same as ask in mail.py, with await.
+    for wait in WAITS:
+        try:
+            response = await sender.send(request)
+            if not may_succeed_later(response):
+                return response
+        except httpx.RequestError as error:
+            if not may_connect_later(error):
+                raise explain(error, request)
+        await sender.wait(wait)
+    try:
+        return await sender.send(request)
+    except httpx.RequestError as error:
+        raise explain(error, request)
+
+
 async def send_async(
     sender: AsyncSender, request: httpx.Request, to: str, latency: float
 ) -> SendResult:
-    # Asks once, like ask in mail.py.
     await asyncio.sleep(latency)
     try:
-        return SendResult(to, read_id(await sender.send(request)), None)
-    except httpx.RequestError as error:
-        return SendResult(to, None, str(explain(error, request)))
+        return SendResult(to, read_id(await ask_async(sender, request)), None)
     except DataFileError as error:
         return SendResult(to, None, str(error))
 

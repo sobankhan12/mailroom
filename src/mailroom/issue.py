@@ -34,7 +34,8 @@ def fill_in(text: str, piece: str, value: str) -> str:
 
 
 class Issue:
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, name: str = "") -> None:
+        self.name = name
         self.subject: str | None = None  # None means there is no Subject line
         self.preview: str | None = None  # None means there is no Preview line
         self.body = ""
@@ -54,4 +55,5 @@ class Issue:
 def read_issue(path: str) -> Issue:
     if not Path(path).is_file():
         raise DataFileError("There is no file at " + path + ".")
-    return Issue(Path(path).read_text(encoding="utf-8"))
+    name = Path(path).stem.lower()  # issues/issue-01.md is issue-01
+    return Issue(Path(path).read_text(encoding="utf-8"), name)

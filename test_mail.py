@@ -119,10 +119,18 @@ class NoConnectionSender(Sender):
     def send(self, request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused")
 
+    def wait(self, seconds: float) -> None:
+        pass
+
+
 
 class BrokenConnectionSender(Sender):
     def send(self, request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("too slow")
+
+    def wait(self, seconds: float) -> None:
+        pass
+
 
 
 NO_SUBJECT = httpx.Response(

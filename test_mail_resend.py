@@ -11,7 +11,7 @@ from mailroom.plan import PlanEntry
 
 # The fake senders stand in for the server, so these tests need no server.
 LOCAL = MailServer("http://localhost:4000", "re_practice")
-EMAIL = PlanEntry(to="delivered@resend.dev", subject="Hi", text="Hi there")
+EMAIL = PlanEntry(to="delivered@resend.dev", subject="Hi", text="Hi there", key="issue-01/delivered@resend.dev")
 
 
 class FakeSender(Sender):
@@ -30,6 +30,10 @@ class FailingSender(Sender):
 
     def send(self, request: httpx.Request) -> httpx.Response:
         raise self.error
+
+    def wait(self, seconds: float) -> None:
+        pass
+
 
 
 def good() -> FakeSender:
@@ -75,7 +79,7 @@ def test_refuses_another_server() -> None:
 def test_refuses_another_recipient() -> None:
     sender = good()
     with pytest.raises(DataFileError):
-        send_with_resend(sender, LOCAL, PlanEntry(to="a@example.org", subject="Hi", text="Hi"))
+        send_with_resend(sender, LOCAL, PlanEntry(to="a@example.org", subject="Hi", text="Hi", key="issue-01/a"))
     assert len(sender.requests) == 0
 
 
